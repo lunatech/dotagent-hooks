@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { NO_BYPASS, SAFE_RETRY } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -335,19 +336,23 @@ function validateCommitMessage(message: string): string | null {
   return null;
 }
 
-function destructiveAdvisory(command: string, cwd: string, explanation: string): string {
+function destructiveAdvisory(command: string, cwd: string, explanation: string, alternative?: string): string {
   return [
-    "Destructive command prohibited by user policy. Do not retry it with another tool.",
-    `What it does: ${explanation}.`,
+    "Command blocked by the safety policy.",
+    `Why it was blocked: ${explanation}.`,
+    NO_BYPASS,
+    alternative,
+    SAFE_RETRY,
     "User opt-in: supported non-sudo destructive executables can be enabled in user-allowed-commands beside user-allowed-commands.example.",
     "This cannot override sudo, destructive Git operations, or shell behavior whose effects cannot be inspected safely.",
-    "Tell the user to execute it personally only if that effect is intended:",
-    "Generate a zsh one-liner; use \\ line continuations only when splitting it across multiple lines.",
+    "If there is no permitted alternative, ask the user to review and execute it personally only if intended:",
     "1. Open a terminal.",
-    `2. Change to the same working directory: cd -- ${JSON.stringify(cwd)}`,
+    `2. Change to the same working directory: cd -- '${cwd.replaceAll("'", "'\\''")}'`,
     "3. Review the command and verify backups, target paths, branch, and remote as applicable.",
-    `4. Run exactly: ${command}`,
-  ].join("\n");
+    `4. Run exactly as written:\n${command}`,
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function commitAdvisory(command: string, problem: string): string {
@@ -411,7 +416,12 @@ async function evaluateCommandPolicyWithAllowedCommands(
   if (ast.hasCommandSubstitution)
     return {
       kind: "destructive",
-      reason: destructiveAdvisory(command, cwd, "runs command or process substitution whose side effects cannot be verified safely"),
+      reason: destructiveAdvisory(
+        command,
+        cwd,
+        "runs command or process substitution whose side effects cannot be verified safely",
+        "If a command substitution only supplies a value, such as a date, run the safe lookup separately through this same runner. Pass the verified result as a shell-quoted argument. Don’t split out forbidden operations.",
+      ),
     };
   if (ast.outputRedirects.length > 0)
     return {

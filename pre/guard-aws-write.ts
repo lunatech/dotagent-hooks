@@ -11,6 +11,7 @@
 // service or action position are blocked with a precise "cannot verify" message.
 //
 
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -74,6 +75,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     if (!/\baws\b/.test(cmd)) return;
 
@@ -87,20 +89,11 @@ export default function (pi: HookAPI) {
       const result = classifyAwsCommand(words);
 
       if (result.kind === "dynamic") {
-        return {
-          block: true,
-          reason:
-            "Refused: aws command uses a dynamic token where service or action would be — " +
-            "cannot verify the operation safely. Run manually.",
-        };
+        return blockedCommand(cwd, "The AWS service or action uses a dynamic token, so the guard cannot verify the operation.");
       }
 
       if (result.kind === "write") {
-        return {
-          block: true,
-          reason:
-            `Refused: aws ${result.service} ${result.action} is a write/mutating operation. ` + "Run manually after reviewing the impact.",
-        };
+        return blockedCommand(cwd, `aws ${result.service} ${result.action} is a write operation.`);
       }
     }
   });

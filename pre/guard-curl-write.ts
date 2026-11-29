@@ -11,6 +11,7 @@
 // flag or value position are blocked with a precise "cannot verify" message.
 //
 
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -61,6 +62,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     if (!/\bcurl\b/.test(cmd)) return;
 
@@ -74,24 +76,15 @@ export default function (pi: HookAPI) {
       const result = classifyCurlCommand(words);
 
       if (result.kind === "dynamic") {
-        return {
-          block: true,
-          reason: "Refused: curl command uses a dynamic token — cannot verify whether it would send a write request. " + "Run manually.",
-        };
+        return blockedCommand(cwd, "curl uses a dynamic token, so the guard cannot verify whether it would send a write request.");
       }
 
       if (result.kind === "write-method") {
-        return {
-          block: true,
-          reason: "Refused: curl with a write method (POST/PUT/DELETE/PATCH). " + "Review the endpoint and run manually.",
-        };
+        return blockedCommand(cwd, "curl uses a write method (POST, PUT, DELETE, or PATCH).");
       }
 
       if (result.kind === "write-data") {
-        return {
-          block: true,
-          reason: "Refused: curl with --data implies a POST. " + "Review the endpoint and payload, then run manually.",
-        };
+        return blockedCommand(cwd, "curl uses a data flag that can send a POST request.");
       }
     }
   });

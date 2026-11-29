@@ -15,6 +15,7 @@
 // after it (gh pr comment -R owner/repo); both positions are handled.
 //
 
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -85,6 +86,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     // Fast path: skip commands that don't mention gh at all
     if (!/\bgh\b/.test(cmd)) return;
@@ -100,20 +102,15 @@ export default function (pi: HookAPI) {
       const result = classifyGhCommand(words);
 
       if (result.kind === "dynamic") {
-        return {
-          block: true,
-          reason:
-            "Refused: gh command uses a dynamic token in topic or sub-command position — " +
-            "cannot verify whether it would post to a PR discussion. Run manually.",
-        };
+        return blockedCommand(
+          cwd,
+          "The gh topic or subcommand uses a dynamic token, so the guard cannot verify whether it would post to a PR discussion.",
+        );
       }
 
       if (result.kind === "write") {
         const what = result.verb === "comment" ? "posts a comment to a PR discussion thread" : "submits a review to a PR";
-        return {
-          block: true,
-          reason: `Refused: gh pr ${result.verb} ${what}. Run manually after reviewing the content.`,
-        };
+        return blockedCommand(cwd, `gh pr ${result.verb} ${what}.`);
       }
     }
   });
