@@ -57,8 +57,12 @@ function createMockPI() {
 async function assertBlocked(hookFactory, toolName, command) {
   const mock = createMockPI();
   hookFactory(mock.pi);
-  const result = await mock.fireToolCall(toolName, command);
+  const result = await mock.fireToolCall(toolName, command, "/tmp/guard-test");
   assert.ok(result?.block === true, `expected block for: ${command}`);
+  assert.match(result.reason, /Do not retry the blocked form.*or use another tool/);
+  assert.match(result.reason, /submit the revised command or context to the same guarded runner/);
+  assert.ok(result.reason.includes("Working directory: /tmp/guard-test"));
+  assert.ok(result.reason.includes(`Original command: ${command}`));
   return result;
 }
 
@@ -102,6 +106,7 @@ test("guard-git-protected-branch blocks commits on main and allows feature branc
   assert.match(blocked.reason, /protected branch 'main'/);
   assert.match(blocked.reason, /create or switch to a non-protected feature branch/);
   assert.match(blocked.reason, /feature\/\<name\> or task\/\<name\>/);
+  assert.match(blocked.reason, /submit the revised command or context to the same guarded runner/);
   await assertAllowed(guardGitProtectedBranch, "bash", "git commit -m 'feat: change'", feature);
 });
 

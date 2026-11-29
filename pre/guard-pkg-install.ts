@@ -11,6 +11,7 @@
 //   - appends uv/uvx guidance to what the LLM sees
 //
 
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -77,12 +78,16 @@ export default function (pi: HookAPI) {
       const operation = packageOperation(words);
       if (!operation) continue;
       const reasons = {
-        pip: "Refused: pip/pip3 install is not allowed — it modifies the shared Python environment silently. Use uv or uvx instead.",
-        uv: "Refused: uv add modifies the project dependencies. Review and run manually.",
-        npm: "Refused: npm install modifies node_modules. Review and run manually.",
-        brew: "Refused: brew install modifies system packages. Run manually.",
+        pip: "Refused: pip/pip3 install can modify the shared Python environment silently.",
+        uv: "Refused: uv add modifies the project dependencies.",
+        npm: "Refused: npm install modifies node_modules.",
+        brew: "Refused: brew install modifies system packages.",
       };
-      return { block: true, reason: reasons[operation] };
+      return blockedCommand(
+        input,
+        reasons[operation],
+        operation === "pip" ? "For isolated execution, consider uv run or uvx instead." : undefined,
+      );
     }
   });
 

@@ -12,6 +12,8 @@ async function assertBlocked(command, kind = "destructive", allowedCommandsPath 
   assert.equal(result?.kind, kind, command);
   if (kind === "destructive") {
     assert.match(result.reason, /What it does:/);
+    assert.match(result.reason, /Do not retry the blocked form.*or use another tool/);
+    assert.match(result.reason, /submit the revised command or context to the same guarded runner/);
     assert.ok(result.reason.includes(command));
     assert.ok(result.reason.includes('cd -- "/tmp/repo"'));
     assert.match(result.reason, /Generate a zsh one-liner/);
@@ -119,8 +121,19 @@ test("rejects dynamic policy control arguments", async () => {
   await assertBlocked("docker $noun rm example");
 });
 
-test("blocks substitutions, output redirects, and malformed shell syntax", async () => {
+test("advises separate value lookups without allowing substitution or destructive effects", async () => {
+  const command = `uv run python imap_search.py --since "$(date -d yesterday +%d-%b-%Y)" --format json`;
+  const result = await evaluateCommandPolicy(command, "/tmp/repo", EMPTY_ALLOWED_COMMANDS_PATH);
+  assert.equal(result?.kind, "destructive");
+  assert.match(result.reason, /run each lookup separately through the same guard/);
+  await assertAllowed("date -d yesterday +%d-%b-%Y");
+  await assertAllowed("uv run python imap_search.py --since '01-Jan-2026' --format json");
   await assertBlocked("echo $(rm target)");
+  await assertBlocked("rm target");
+  await assertAllowed("echo '$(rm target)'");
+});
+
+test("blocks output redirects, xargs, and malformed syntax", async () => {
   await assertBlocked("xargs sh -c 'rm target'");
   await assertBlocked("printf hi > output.txt");
   await assertBlocked("if");

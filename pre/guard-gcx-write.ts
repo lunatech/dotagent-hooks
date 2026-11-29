@@ -26,6 +26,7 @@
 //   schemas, examples, final-shifts, list-alerts, judge, version, prune.
 //
 
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -296,10 +297,7 @@ export default function (pi: HookAPI) {
 
     const ast = await parseShellAst(cmd);
     if (ast.error) {
-      return {
-        block: true,
-        reason: "Refused: cannot parse the shell syntax to verify the gcx operation safely. " + "Run manually after reviewing.",
-      };
+      return blockedCommand(input, "Refused: cannot parse the shell syntax to verify the gcx operation safely.");
     }
 
     for (const { words } of ast.commands) {
@@ -311,19 +309,10 @@ export default function (pi: HookAPI) {
       if (!words[1]?.dynamic && words[1]?.text === "api") {
         const kind = gcxApiWriteKind(words);
         if (kind === "method") {
-          return {
-            block: true,
-            reason:
-              "Refused: gcx api with a write method (POST/PUT/DELETE/PATCH) mutates live Grafana state. " +
-              "Review the endpoint and run manually.",
-          };
+          return blockedCommand(input, "Refused: gcx api uses a write method (POST/PUT/DELETE/PATCH) that mutates live Grafana state.");
         }
         if (kind === "data") {
-          return {
-            block: true,
-            reason:
-              "Refused: gcx api with --data implies a POST to live Grafana state. " + "Review the endpoint and payload, then run manually.",
-          };
+          return blockedCommand(input, "Refused: gcx api with --data implies a POST to live Grafana state.");
         }
         continue; // read-only api call — allow
       }
@@ -332,26 +321,18 @@ export default function (pi: HookAPI) {
       const result = extractGcxVerb(words);
 
       if (result.kind === "dynamic") {
-        return {
-          block: true,
-          reason: "Refused: gcx command uses a dynamic token in verb position — cannot verify the operation safely. " + "Run manually.",
-        };
+        return blockedCommand(
+          input,
+          "Refused: gcx uses a dynamic token in verb position, so the guard cannot verify the operation safely.",
+        );
       }
       if (result.kind === "none") continue;
 
       if (result.kind === "write") {
-        return {
-          block: true,
-          reason: `Refused: gcx ... ${result.verb} modifies live Grafana Cloud state. ` + "Review the target and run manually.",
-        };
+        return blockedCommand(input, `Refused: gcx ... ${result.verb} modifies live Grafana Cloud state.`);
       }
       if (result.kind === "unknown") {
-        return {
-          block: true,
-          reason:
-            `Refused: gcx ... ${result.verb} is an unrecognised verb — blocked conservatively. ` +
-            "If this is a read-only operation, run it manually.",
-        };
+        return blockedCommand(input, `Refused: gcx ... ${result.verb} is an unrecognised verb and cannot be verified as read-only.`);
       }
       // kind === "readonly" — allow
     }

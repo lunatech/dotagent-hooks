@@ -7,6 +7,7 @@
 
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { blockedCommand } from "../lib/guard-advisory.ts";
 import type { HookAPI } from "../lib/hook-api.ts";
 import { parseShellAst, type ShellWord } from "../lib/shell-ast.ts";
 
@@ -94,18 +95,6 @@ async function protectedBranch(repository: string): Promise<{ branch?: string; p
   }
 }
 
-function advisory(command: string, cwd: string, explanation: string): string {
-  return [
-    "Git commit prohibited by user policy.",
-    `What it does: ${explanation}.`,
-    `Working directory: ${cwd}`,
-    "Allowed branching: create or switch to a non-protected feature branch, such as feature/<name> or task/<name>, before committing.",
-    "Protected branches include main, master, default, and the repository's origin/HEAD default branch.",
-    "Review the target branch and run the command personally if this direct commit is intended:",
-    `  ${command}`,
-  ].join("\n");
-}
-
 export default function guardGitProtectedBranch(pi: HookAPI): void {
   pi.on("tool_call", async (event) => {
     if (event.toolName !== "bash") return;
@@ -121,17 +110,18 @@ export default function guardGitProtectedBranch(pi: HookAPI): void {
       if (words.length === 0 || words[0].dynamic || executableName(words[0].text) !== "git") continue;
       const git = parseGitCommand(words, cwd);
       if (git.dynamic) {
-        return { block: true, reason: advisory(command, cwd, `${git.dynamic} cannot be verified safely`) };
+        return blockedCommand(input, `Refused: ${git.dynamic} cannot be verified safely.`);
       }
       if (git.name !== "commit") continue;
 
       const state = await protectedBranch(git.repository ?? cwd);
-      if (state.error) return { block: true, reason: advisory(command, cwd, state.error) };
+      if (state.error) return blockedCommand(input, `Refused: ${state.error}.`);
       if (state.protectedBranch) {
-        return {
-          block: true,
-          reason: advisory(command, cwd, `creates a commit directly on protected branch '${state.protectedBranch}'`),
-        };
+        return blockedCommand(
+          input,
+          `Refused: this command creates a commit directly on protected branch '${state.protectedBranch}'.`,
+          "If the change belongs on a feature branch, create or switch to a non-protected feature branch, such as feature/<name> or task/<name>, before committing.",
+        );
       }
     }
   });
