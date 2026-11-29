@@ -110,18 +110,17 @@ export default function guardGitProtectedBranch(pi: HookAPI): void {
       if (words.length === 0 || words[0].dynamic || executableName(words[0].text) !== "git") continue;
       const git = parseGitCommand(words, cwd);
       if (git.dynamic) {
-        return blockedCommand(input, `Refused: ${git.dynamic} cannot be verified safely.`);
+        return blockedCommand(cwd, `The guard cannot verify the Git command: ${git.dynamic}.`);
       }
       if (git.name !== "commit") continue;
 
       const state = await protectedBranch(git.repository ?? cwd);
-      if (state.error) return blockedCommand(input, `Refused: ${state.error}.`);
+      if (state.error) return blockedCommand(cwd, `${state.error}.`);
       if (state.protectedBranch) {
-        return blockedCommand(
-          input,
-          `Refused: this command creates a commit directly on protected branch '${state.protectedBranch}'.`,
-          "If the change belongs on a feature branch, create or switch to a non-protected feature branch, such as feature/<name> or task/<name>, before committing.",
-        );
+        return blockedCommand(cwd, `This command would commit directly to protected branch '${state.protectedBranch}'.`, {
+          alternative:
+            "If the change belongs on a feature branch, create or switch to a non-protected feature branch, such as feature/<name> or task/<name>, then retry the commit through this same runner.",
+        });
       }
     }
   });

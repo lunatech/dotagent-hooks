@@ -75,6 +75,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     if (!/\baws\b/.test(cmd)) return;
 
@@ -88,14 +89,11 @@ export default function (pi: HookAPI) {
       const result = classifyAwsCommand(words);
 
       if (result.kind === "dynamic") {
-        return blockedCommand(
-          input,
-          "Refused: AWS uses a dynamic token for the service or action, so the guard cannot verify the operation safely.",
-        );
+        return blockedCommand(cwd, "The AWS service or action uses a dynamic token, so the guard cannot verify the operation.");
       }
 
       if (result.kind === "write") {
-        return blockedCommand(input, `Refused: aws ${result.service} ${result.action} is a write/mutating operation.`);
+        return blockedCommand(cwd, `aws ${result.service} ${result.action} is a write operation.`);
       }
     }
   });

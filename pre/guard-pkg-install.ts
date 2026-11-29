@@ -71,6 +71,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     const ast = await parseShellAst(cmd);
     if (ast.error) return;
@@ -78,16 +79,13 @@ export default function (pi: HookAPI) {
       const operation = packageOperation(words);
       if (!operation) continue;
       const reasons = {
-        pip: "Refused: pip/pip3 install can modify the shared Python environment silently.",
-        uv: "Refused: uv add modifies the project dependencies.",
-        npm: "Refused: npm install modifies node_modules.",
-        brew: "Refused: brew install modifies system packages.",
+        pip: "pip install can modify a shared Python environment.",
+        uv: "uv add changes the project dependencies.",
+        npm: "npm install changes node_modules.",
+        brew: "brew install changes system packages.",
       };
-      return blockedCommand(
-        input,
-        reasons[operation],
-        operation === "pip" ? "For isolated execution, consider uv run or uvx instead." : undefined,
-      );
+      const options = operation === "pip" ? { fallback: "Use uv run or uvx to run in an isolated environment instead." } : undefined;
+      return blockedCommand(cwd, reasons[operation], options);
     }
   });
 

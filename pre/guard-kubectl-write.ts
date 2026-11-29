@@ -107,6 +107,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     if (!/\bkubectl\b/.test(cmd)) return;
 
@@ -120,19 +121,16 @@ export default function (pi: HookAPI) {
       const result = classifyKubectlCommand(words);
 
       if (result.kind === "dynamic") {
-        return blockedCommand(
-          input,
-          "Refused: kubectl uses a dynamic token, so the guard cannot verify whether it would modify cluster state.",
-        );
+        return blockedCommand(cwd, "kubectl uses a dynamic token, so the guard cannot verify whether it would modify cluster state.");
       }
 
       if (result.kind === "rollout-write") {
         const what = result.sub === "restart" ? "triggers a rolling restart of live pods" : "modifies cluster state";
-        return blockedCommand(input, `Refused: kubectl rollout ${result.sub} ${what}.`);
+        return blockedCommand(cwd, `kubectl rollout ${result.sub} ${what}.`);
       }
 
       if (result.kind === "write") {
-        return blockedCommand(input, `Refused: kubectl ${result.verb} modifies cluster state.`);
+        return blockedCommand(cwd, `kubectl ${result.verb} modifies cluster state.`);
       }
     }
   });

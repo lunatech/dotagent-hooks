@@ -25,7 +25,13 @@ Non-destructive Git synchronization, including `git fetch` and `git pull`, remai
 - package installs that modify environments silently: `pip`/`pip3 install`, `uv add`, `npm install`/`npm i`, and `brew install`;
 - `gh pr comment` and `gh pr review`: both post to or modify the PR discussion thread. All other `gh pr` operations (`edit`, `merge`, `close`, `view`, `list`, etc.) are allowed through.
 
-The commit-safety hook also requires Git commit subjects in the form `<type>[optional scope]: <description>` and limits an optional commit body to two lines. When a command-safety or write guard blocks a command, the advisory explains why and shows the working directory and original command. The agent can submit a revised command to the same guard if the revision removes the reason for the block without preserving a prohibited effect. For example, run a read-only `date` lookup separately and pass its output as a quoted literal instead of using `$(date ...)`. Do not route the blocked operation through another tool. If there is no permitted alternative, the user can review the original command and run it personally if intended. The command-safety guard also points to the local opt-in file, which cannot override `sudo`, destructive Git operations, or shell behavior whose effects cannot be inspected safely.
+Git commit subjects must use `<type>[optional scope]: <description>`. The optional body can have at most two lines.
+
+When a guard blocks a command, it explains why. If you can remove what triggered the block without carrying out a forbidden operation, try the revised command through the same runner. For example, run a read-only `date` lookup separately and pass the result as a shell-quoted argument instead of using `$(date ...)`. Don’t use another tool to carry out the blocked operation.
+
+If there’s no permitted alternative, review the exact command before running it yourself. The command-safety guard prints the command and a `cd` instruction. The other command guards point to the original tool call rather than repeating its arguments. For `pip install`, use `uv run` or `uvx` to run in an isolated environment instead.
+
+The command-safety guard also points to the [local opt-in file](#user-allowed-commands) for supported executables. Opt-in cannot override `sudo`, destructive Git operations, or shell behavior the guard cannot inspect.
 
 The OMP `ask-mode` hook provides a `/ask` slash command that restricts the agent to `read` and `web_search` only. Toggle with `/ask`, `/ask off`, and `/ask status`, or start with `OMP_ASK_MODE=1`. Pi uses its own built-in `/ask` command.
 

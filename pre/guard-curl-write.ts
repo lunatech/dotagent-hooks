@@ -62,6 +62,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     if (!/\bcurl\b/.test(cmd)) return;
 
@@ -75,18 +76,15 @@ export default function (pi: HookAPI) {
       const result = classifyCurlCommand(words);
 
       if (result.kind === "dynamic") {
-        return blockedCommand(
-          input,
-          "Refused: curl uses a dynamic token, so the guard cannot verify whether it would send a write request.",
-        );
+        return blockedCommand(cwd, "curl uses a dynamic token, so the guard cannot verify whether it would send a write request.");
       }
 
       if (result.kind === "write-method") {
-        return blockedCommand(input, "Refused: curl uses a write method (POST/PUT/DELETE/PATCH).");
+        return blockedCommand(cwd, "curl uses a write method (POST, PUT, DELETE, or PATCH).");
       }
 
       if (result.kind === "write-data") {
-        return blockedCommand(input, "Refused: curl uses a data flag that can send a POST.");
+        return blockedCommand(cwd, "curl uses a data flag that can send a POST request.");
       }
     }
   });

@@ -339,18 +339,17 @@ function validateCommitMessage(message: string): string | null {
 function destructiveAdvisory(command: string, cwd: string, explanation: string, alternative?: string): string {
   return [
     "Command blocked by the safety policy.",
-    `What it does: ${explanation}.`,
+    `Why it was blocked: ${explanation}.`,
     NO_BYPASS,
     alternative,
     SAFE_RETRY,
     "User opt-in: supported non-sudo destructive executables can be enabled in user-allowed-commands beside user-allowed-commands.example.",
     "This cannot override sudo, destructive Git operations, or shell behavior whose effects cannot be inspected safely.",
     "If there is no permitted alternative, ask the user to review and execute it personally only if intended:",
-    "Generate a zsh one-liner; use \\ line continuations only when splitting it across multiple lines.",
     "1. Open a terminal.",
-    `2. Change to the same working directory: cd -- ${JSON.stringify(cwd)}`,
+    `2. Change to the same working directory: cd -- '${cwd.replaceAll("'", "'\\''")}'`,
     "3. Review the command and verify backups, target paths, branch, and remote as applicable.",
-    `4. Run exactly: ${command}`,
+    `4. Run exactly as written:\n${command}`,
   ]
     .filter(Boolean)
     .join("\n");
@@ -421,7 +420,7 @@ async function evaluateCommandPolicyWithAllowedCommands(
         command,
         cwd,
         "runs command or process substitution whose side effects cannot be verified safely",
-        "For independently safe value lookups (such as date), run each lookup separately through the same guard and pass its verified output as a quoted literal. Do not split out prohibited operations.",
+        "If a command substitution only supplies a value, such as a date, run the safe lookup separately through this same runner. Pass the verified result as a shell-quoted argument. Don’t split out forbidden operations.",
       ),
     };
   if (ast.outputRedirects.length > 0)

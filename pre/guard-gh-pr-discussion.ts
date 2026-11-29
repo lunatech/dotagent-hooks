@@ -86,6 +86,7 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     // Fast path: skip commands that don't mention gh at all
     if (!/\bgh\b/.test(cmd)) return;
@@ -102,14 +103,14 @@ export default function (pi: HookAPI) {
 
       if (result.kind === "dynamic") {
         return blockedCommand(
-          input,
-          "Refused: gh uses a dynamic token in topic or sub-command position, so the guard cannot verify whether it would post to a PR discussion.",
+          cwd,
+          "The gh topic or subcommand uses a dynamic token, so the guard cannot verify whether it would post to a PR discussion.",
         );
       }
 
       if (result.kind === "write") {
         const what = result.verb === "comment" ? "posts a comment to a PR discussion thread" : "submits a review to a PR";
-        return blockedCommand(input, `Refused: gh pr ${result.verb} ${what}.`);
+        return blockedCommand(cwd, `gh pr ${result.verb} ${what}.`);
       }
     }
   });

@@ -1,20 +1,25 @@
-export const NO_BYPASS = "Do not retry the blocked form in the same context or use another tool to carry out the blocked operation.";
-export const SAFE_RETRY =
-  "If you can remove the reason for the block without preserving a prohibited effect, submit the revised command or context to the same guarded runner. Proceed only if it passes.";
+import type { ToolCallResult } from "./hook-api.ts";
 
-export function blockedCommand(input: Record<string, unknown>, explanation: string, alternative?: string) {
-  const cwd = typeof input.cwd === "string" ? input.cwd : ".";
+export const NO_BYPASS = "Don’t retry unchanged under the same conditions or use another tool to do the same thing.";
+export const SAFE_RETRY =
+  "If you can remove what triggered the block without carrying out a forbidden operation, try the revised command through this same runner.";
+
+const MANUAL_REVIEW =
+  "If there’s no permitted alternative, point the user to the exact command in the original tool call. Ask them to review it and run it personally only if intended. Don’t repeat sensitive arguments.";
+
+interface AdvisoryOptions {
+  alternative?: string;
+  fallback?: string;
+}
+
+export function blockedCommand(
+  cwd: string,
+  explanation: string,
+  { alternative, fallback = MANUAL_REVIEW }: AdvisoryOptions = {},
+): NonNullable<ToolCallResult> {
   return {
-    block: true as const,
-    reason: [
-      explanation,
-      NO_BYPASS,
-      alternative,
-      SAFE_RETRY,
-      "If there is no permitted alternative, ask the user to review and run the original command personally only if intended.",
-      `Working directory: ${cwd}`,
-      `Original command: ${input.command}`,
-    ]
+    block: true,
+    reason: [`Why it was blocked: ${explanation}`, `Working directory: ${cwd}`, NO_BYPASS, alternative, SAFE_RETRY, fallback]
       .filter(Boolean)
       .join("\n"),
   };

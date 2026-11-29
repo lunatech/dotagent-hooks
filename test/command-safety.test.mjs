@@ -11,12 +11,11 @@ async function assertBlocked(command, kind = "destructive", allowedCommandsPath 
   const result = await evaluateCommandPolicy(command, "/tmp/repo", allowedCommandsPath);
   assert.equal(result?.kind, kind, command);
   if (kind === "destructive") {
-    assert.match(result.reason, /What it does:/);
-    assert.match(result.reason, /Do not retry the blocked form.*or use another tool/);
-    assert.match(result.reason, /submit the revised command or context to the same guarded runner/);
-    assert.ok(result.reason.includes(command));
-    assert.ok(result.reason.includes('cd -- "/tmp/repo"'));
-    assert.match(result.reason, /Generate a zsh one-liner/);
+    assert.match(result.reason, /Why it was blocked:/);
+    assert.match(result.reason, /or use another tool to do the same thing/);
+    assert.match(result.reason, /try the revised command through this same runner/);
+    assert.ok(result.reason.endsWith(`Run exactly as written:\n${command}`));
+    assert.ok(result.reason.includes("cd -- '/tmp/repo'"));
   }
 }
 
@@ -125,12 +124,22 @@ test("advises separate value lookups without allowing substitution or destructiv
   const command = `uv run python imap_search.py --since "$(date -d yesterday +%d-%b-%Y)" --format json`;
   const result = await evaluateCommandPolicy(command, "/tmp/repo", EMPTY_ALLOWED_COMMANDS_PATH);
   assert.equal(result?.kind, "destructive");
-  assert.match(result.reason, /run each lookup separately through the same guard/);
+  assert.match(result.reason, /run the safe lookup separately through this same runner/);
   await assertAllowed("date -d yesterday +%d-%b-%Y");
   await assertAllowed("uv run python imap_search.py --since '01-Jan-2026' --format json");
   await assertBlocked("echo $(rm target)");
   await assertBlocked("rm target");
   await assertAllowed("echo '$(rm target)'");
+});
+
+test("quotes the working directory and leaves multiline commands intact in the manual fallback", async () => {
+  const cwd = "/tmp/$HOME/`literal`/raj's files";
+  const command = "printf 'preview\\n'\nrm target";
+  const result = await evaluateCommandPolicy(command, cwd, EMPTY_ALLOWED_COMMANDS_PATH);
+  assert.equal(result?.kind, "destructive");
+  assert.ok(result.reason.includes("cd -- '/tmp/$HOME/`literal`/raj'\\''s files'"));
+  assert.ok(result.reason.endsWith(`Run exactly as written:\n${command}`));
+  assert.doesNotMatch(result.reason, /one-liner/);
 });
 
 test("blocks output redirects, xargs, and malformed syntax", async () => {

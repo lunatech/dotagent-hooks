@@ -59,10 +59,11 @@ async function assertBlocked(hookFactory, toolName, command) {
   hookFactory(mock.pi);
   const result = await mock.fireToolCall(toolName, command, "/tmp/guard-test");
   assert.ok(result?.block === true, `expected block for: ${command}`);
-  assert.match(result.reason, /Do not retry the blocked form.*or use another tool/);
-  assert.match(result.reason, /submit the revised command or context to the same guarded runner/);
+  assert.match(result.reason, /Why it was blocked:/);
+  assert.match(result.reason, /or use another tool to do the same thing/);
+  assert.match(result.reason, /try the revised command through this same runner/);
   assert.ok(result.reason.includes("Working directory: /tmp/guard-test"));
-  assert.ok(result.reason.includes(`Original command: ${command}`));
+  assert.ok(!result.reason.includes(command));
   return result;
 }
 
@@ -106,7 +107,7 @@ test("guard-git-protected-branch blocks commits on main and allows feature branc
   assert.match(blocked.reason, /protected branch 'main'/);
   assert.match(blocked.reason, /create or switch to a non-protected feature branch/);
   assert.match(blocked.reason, /feature\/\<name\> or task\/\<name\>/);
-  assert.match(blocked.reason, /submit the revised command or context to the same guarded runner/);
+  assert.match(blocked.reason, /then retry the commit through this same runner/);
   await assertAllowed(guardGitProtectedBranch, "bash", "git commit -m 'feat: change'", feature);
 });
 
@@ -160,6 +161,13 @@ test("guard-curl-write blocks implicit POST via --data", async () => {
   await assertBlocked(guardCurlWrite, "bash", "curl https://api.example.com/submit -d 'payload'");
   await assertBlocked(guardCurlWrite, "bash", "curl --data-raw 'x=1' https://api.example.com");
   await assertBlocked(guardCurlWrite, "bash", "curl --data-binary @file.json https://api.example.com");
+});
+
+test("guard-curl-write points to the original call without repeating a credential or payload", async () => {
+  const command = "curl -H 'Authorization: Bearer test-token' -d 'private-payload' https://example.com";
+  const result = await assertBlocked(guardCurlWrite, "bash", command);
+  assert.match(result.reason, /exact command in the original tool call/);
+  assert.doesNotMatch(result.reason, /test-token|private-payload/);
 });
 
 test("guard-curl-write allows safe GET requests", async () => {
@@ -243,7 +251,10 @@ test("guard-kubectl-write allows read-only kubectl operations", async () => {
 // ---------------------------------------------------------------------------
 
 test("guard-pkg-install blocks pip install", async () => {
-  await assertBlocked(guardPkgInstall, "bash", "pip install requests");
+  const result = await assertBlocked(guardPkgInstall, "bash", "pip install requests");
+  assert.match(result.reason, /uv run or uvx/);
+  assert.doesNotMatch(result.reason, /run it personally/);
+  await assertAllowed(guardPkgInstall, "bash", "echo 'pip install requests'");
   await assertBlocked(guardPkgInstall, "bash", "pip3 install numpy scipy");
 });
 

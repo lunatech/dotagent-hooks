@@ -291,13 +291,14 @@ export default function (pi: HookAPI) {
     if (event.toolName !== "bash") return;
     const input = event.input as Record<string, unknown>;
     const cmd = typeof input.command === "string" ? input.command : "";
+    const cwd = typeof input.cwd === "string" ? input.cwd : ".";
 
     // Fast path: skip commands that don't mention gcx at all
     if (!/\bgcx\b/.test(cmd)) return;
 
     const ast = await parseShellAst(cmd);
     if (ast.error) {
-      return blockedCommand(input, "Refused: cannot parse the shell syntax to verify the gcx operation safely.");
+      return blockedCommand(cwd, "The guard cannot parse the shell syntax to verify the gcx operation.");
     }
 
     for (const { words } of ast.commands) {
@@ -309,10 +310,10 @@ export default function (pi: HookAPI) {
       if (!words[1]?.dynamic && words[1]?.text === "api") {
         const kind = gcxApiWriteKind(words);
         if (kind === "method") {
-          return blockedCommand(input, "Refused: gcx api uses a write method (POST/PUT/DELETE/PATCH) that mutates live Grafana state.");
+          return blockedCommand(cwd, "gcx api uses a write method (POST, PUT, DELETE, or PATCH).");
         }
         if (kind === "data") {
-          return blockedCommand(input, "Refused: gcx api with --data implies a POST to live Grafana state.");
+          return blockedCommand(cwd, "gcx api uses a data flag that can send a POST request to Grafana.");
         }
         continue; // read-only api call — allow
       }
@@ -321,18 +322,15 @@ export default function (pi: HookAPI) {
       const result = extractGcxVerb(words);
 
       if (result.kind === "dynamic") {
-        return blockedCommand(
-          input,
-          "Refused: gcx uses a dynamic token in verb position, so the guard cannot verify the operation safely.",
-        );
+        return blockedCommand(cwd, "gcx uses a dynamic token for the verb, so the guard cannot verify the operation.");
       }
       if (result.kind === "none") continue;
 
       if (result.kind === "write") {
-        return blockedCommand(input, `Refused: gcx ... ${result.verb} modifies live Grafana Cloud state.`);
+        return blockedCommand(cwd, `gcx ... ${result.verb} modifies live Grafana Cloud state.`);
       }
       if (result.kind === "unknown") {
-        return blockedCommand(input, `Refused: gcx ... ${result.verb} is an unrecognised verb and cannot be verified as read-only.`);
+        return blockedCommand(cwd, `gcx ... ${result.verb} is an unrecognised verb and cannot be verified as read-only.`);
       }
       // kind === "readonly" — allow
     }
