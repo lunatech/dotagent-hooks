@@ -83,5 +83,5 @@ test("OMP and pi entrypoints make the same command-safety decisions", async () =
 
 test("package metadata points pi at the compatibility entrypoint", async () => {
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-  assert.deepEqual(packageJson.pi?.extensions, ["./extensions/index.ts"]);
+  assert.deepEqual(packageJson.pi?.extensions, ["./extensions/index.ts", "./extensions/copy-code.ts"]);
 });

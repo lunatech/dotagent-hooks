@@ -149,7 +149,7 @@ mkdir -p ~/.pi/agent/extensions
 ln -s ~/.agents/hooks ~/.pi/agent/extensions/dotagent-hooks
 ```
 
-This makes Pi load `~/.agents/hooks/extensions/index.ts`, which registers all hooks from `pre/`. Do not symlink `extensions/index.ts` directly: its `../pre/...` imports would resolve relative to Pi's extension directory instead of this checkout. Do not link Pi to `~/.omp/agent/hooks`.
+This makes Pi load both package extensions: `extensions/index.ts` registers the shared hooks from `pre/`, and `extensions/copy-code.ts` registers `/copy-code`. The command opens a picker for assistant messages and fenced code blocks. `/copy-code code` copies the latest fenced code block; `/copy-code block` copies the latest assistant message. Keep the checkout linked as a directory. Do not symlink `extensions/index.ts` directly, because its `../pre/...` imports would resolve relative to Pi's extension directory instead of this checkout. Do not link Pi to `~/.omp/agent/hooks`.
 
 If the destination already exists, inspect it before replacing it:
 
